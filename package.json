@@ -28,6 +28,10 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Surge-NZ/SJSv2.git"
-  }
+    "url": "git+https://github.com/bonmaklad/surge-feedback.git"
+  },
+  "bugs": {
+    "url": "https://github.com/bonmaklad/surge-feedback/issues"
+  },
+  "homepage": "https://github.com/bonmaklad/surge-feedback#readme"
 }
