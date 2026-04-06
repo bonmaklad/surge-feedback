@@ -1,0 +1,33 @@
+{
+  "name": "surge-feedback",
+  "version": "0.1.1",
+  "description": "Reusable feedback widget and Next.js route handlers for the Surge ticket flow.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./next": "./src/next/index.js",
+    "./server": "./src/server/index.js",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Surge-NZ/SJSv2.git"
+  }
+}
