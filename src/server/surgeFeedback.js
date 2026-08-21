@@ -157,6 +157,7 @@ export const postSignedVendorJson = async (path, payload) => {
       const error = new Error(
         htmlResponseMessage ||
           genericUpstreamFailureMessage ||
+          payloadData?.error?.message ||
           payloadData?.message ||
           "Vendor ticket integration request failed."
       );

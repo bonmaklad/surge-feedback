@@ -37,8 +37,6 @@ This package does not work as-is for:
 - Next.js Pages Router API routes unless you build your own adapter using the lower-level `surge-feedback/server` exports
 - Any setup that exposes `SURGE_TICKET_API_URL`, app keys, or secrets to the browser
 
-The feedback widget also will not render when `NEXT_PUBLIC_APP_ENV` is `prod` or `production`, even if `NEXT_PUBLIC_ENABLE_FEEDBACK=true`.
-
 ## Security Model
 
 The upstream ticket API base URL is intentionally read from a server-side environment variable:
@@ -73,7 +71,7 @@ Client:
 
 ```env
 NEXT_PUBLIC_ENABLE_FEEDBACK=true
-NEXT_PUBLIC_APP_ENV=staging
+NEXT_PUBLIC_APP_ENV=production
 ```
 
 Optional client flags:
@@ -90,11 +88,38 @@ NEXT_PUBLIC_FEEDBACK_MAX_FILE_SIZE_MB=100
 
 Create these route handlers in the consuming app.
 
+Use the same server-side `resolveUser` function for ticket creation, listing,
+and responses. It must return the authenticated user's `id` (or `sub`),
+`email`, and optional `name`; do not resolve identity from browser-submitted
+fields.
+
 ```js
 // app/api/client-tickets/route.js
 import { createCreateTicketHandler } from "surge-feedback/next";
+import { getCurrentUser } from "@/lib/auth";
 
-export const POST = createCreateTicketHandler({ sourceApp: "your-app" });
+export const POST = createCreateTicketHandler({
+  sourceApp: "your-app",
+  resolveUser: getCurrentUser,
+});
+```
+
+```js
+// app/api/client-tickets/mine/route.js
+import { createListTicketsHandler } from "surge-feedback/next";
+import { getCurrentUser } from "@/lib/auth";
+
+export const POST = createListTicketsHandler({ resolveUser: getCurrentUser });
+```
+
+```js
+// app/api/client-tickets/[ticketId]/respond/route.js
+import { createRespondToTicketHandler } from "surge-feedback/next";
+import { getCurrentUser } from "@/lib/auth";
+
+export const POST = createRespondToTicketHandler({
+  resolveUser: getCurrentUser,
+});
 ```
 
 ```js
@@ -131,7 +156,14 @@ import { FeedbackDock } from "surge-feedback";
 ## Runtime Notes
 
 - The package default ticket priority is `medium`.
-- The widget is enabled only when `NEXT_PUBLIC_ENABLE_FEEDBACK=true` and `NEXT_PUBLIC_APP_ENV` is not `prod` or `production`.
+- The widget is enabled only when `NEXT_PUBLIC_ENABLE_FEEDBACK=true`.
+- The `My tickets` view shows only title, description, and status for tickets
+  matching the signed integration and authenticated requester.
+- Users can change a ticket only while it is `awaiting_client`: Approve moves
+  it to `closed`; Decline requires a comment and moves it to `development`.
+- `createListTicketsHandler` and `createRespondToTicketHandler` require a
+  server-side `resolveUser` function so browser input cannot be used to view or
+  update another user's tickets.
 - Attachment upload and ticket creation still depend on your upstream ticket API exposing the expected endpoints behind `SURGE_TICKET_API_URL`.
 
 ## Publishing Changes

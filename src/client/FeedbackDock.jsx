@@ -523,6 +523,127 @@ const FEEDBACK_STYLES = `
     border-color: #d1d5db;
   }
 
+  .sf-viewToggle {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+    border-radius: 14px;
+    background: #f3f4f6;
+  }
+
+  .sf-viewToggleButton {
+    min-height: 38px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: #6b7280;
+    cursor: pointer;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    transition:
+      background-color 140ms ease,
+      box-shadow 140ms ease,
+      color 140ms ease;
+  }
+
+  .sf-viewToggleButton:hover {
+    color: #111827;
+  }
+
+  .sf-viewToggleButton[aria-selected="true"] {
+    background: #ffffff;
+    color: #b91c1c;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.14);
+  }
+
+  .sf-ticketList {
+    display: grid;
+    gap: 12px;
+  }
+
+  .sf-ticketCard {
+    padding: 16px;
+    border: 1px solid #e5e7eb;
+    border-radius: 16px;
+    background: #ffffff;
+  }
+
+  .sf-ticketHeader {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .sf-ticketTitle {
+    margin: 0;
+    color: #111827;
+    font-size: 15px;
+    line-height: 1.45;
+    font-weight: 700;
+  }
+
+  .sf-ticketDescription {
+    margin: 10px 0 0;
+    color: #4b5563;
+    font-size: 14px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+  }
+
+  .sf-ticketStatus {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    min-height: 26px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: #f3f4f6;
+    color: #374151;
+    font-size: 12px;
+    line-height: 1;
+    font-weight: 700;
+  }
+
+  .sf-ticketStatus-awaiting_client {
+    background: #fff7ed;
+    color: #c2410c;
+  }
+
+  .sf-ticketStatus-development {
+    background: #eff6ff;
+    color: #1d4ed8;
+  }
+
+  .sf-ticketStatus-closed {
+    background: #f3f4f6;
+    color: #4b5563;
+  }
+
+  .sf-ticketResponse {
+    display: grid;
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid #e5e7eb;
+  }
+
+  .sf-ticketResponse .sf-controlTextArea {
+    min-height: 88px;
+  }
+
+  .sf-emptyState {
+    padding: 28px 18px;
+    border: 1px dashed #d1d5db;
+    border-radius: 16px;
+    color: #6b7280;
+    font-size: 14px;
+    line-height: 1.55;
+    text-align: center;
+  }
+
   @keyframes sf-progress-slide {
     0% {
       transform: translateX(-120%);
@@ -679,6 +800,22 @@ const buildRequester = (user) => ({
   externalUserId: user?.id || user?.sub || "",
 });
 
+const normalizeTicketStatus = (status) => {
+  const normalized = String(status || "").trim().toLowerCase();
+  if (normalized === "waiting_on_client") return "awaiting_client";
+  if (normalized === "in_progress") return "development";
+  return normalized;
+};
+
+const formatTicketStatus = (status) => {
+  const normalized = normalizeTicketStatus(status);
+  if (!normalized) return "Unknown";
+  return normalized
+    .split("_")
+    .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
+    .join(" ");
+};
+
 function SvgIcon({ children, size = 18 }) {
   return (
     <svg
@@ -802,7 +939,58 @@ export default function FeedbackDock({
   const [isRecording, setIsRecording] = React.useState(false);
   const [isCapturingScreenshot, setIsCapturingScreenshot] = React.useState(false);
   const [includeMic, setIncludeMic] = React.useState(config.allowMic);
+  const [viewMode, setViewMode] = React.useState("create");
+  const [tickets, setTickets] = React.useState([]);
+  const [loadingTickets, setLoadingTickets] = React.useState(false);
+  const [respondingTicketId, setRespondingTicketId] = React.useState("");
+  const [responseTicketId, setResponseTicketId] = React.useState("");
+  const [responseComment, setResponseComment] = React.useState("");
+  const hasRequesterIdentity = Boolean(user?.id || user?.sub || user?.email);
   const showDock = !open && !isRecording && !isCapturingScreenshot;
+
+  const loadTickets = React.useCallback(
+    async (signal) => {
+      if (!hasRequesterIdentity) {
+        setTickets([]);
+        setLoadingTickets(false);
+        setErrorMessage(
+          "A signed-in user id or email is required to load your tickets."
+        );
+        return;
+      }
+
+      setLoadingTickets(true);
+      setErrorMessage("");
+
+      try {
+        const response = await fetch(`${apiBasePath}/mine`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({}),
+          cache: "no-store",
+          signal,
+        });
+        const payload = await response.json();
+
+        if (!response.ok) {
+          throw new Error(payload?.message || "Unable to load your tickets.");
+        }
+
+        setTickets(Array.isArray(payload?.tickets) ? payload.tickets : []);
+      } catch (error) {
+        if (error?.name !== "AbortError") {
+          setErrorMessage(error?.message || "Unable to load your tickets.");
+        }
+      } finally {
+        if (!signal?.aborted) {
+          setLoadingTickets(false);
+        }
+      }
+    },
+    [apiBasePath, hasRequesterIdentity]
+  );
 
   React.useEffect(() => {
     return () => {
@@ -819,6 +1007,14 @@ export default function FeedbackDock({
     }, 6000);
     return () => window.clearTimeout(timeout);
   }, [successMessage]);
+
+  React.useEffect(() => {
+    if (!open || viewMode !== "tickets") return undefined;
+
+    const controller = new AbortController();
+    loadTickets(controller.signal);
+    return () => controller.abort();
+  }, [loadTickets, open, viewMode]);
 
   React.useEffect(() => {
     if (!open) return undefined;
@@ -862,6 +1058,8 @@ export default function FeedbackDock({
     }
     setOpen(false);
     setErrorMessage("");
+    setResponseTicketId("");
+    setResponseComment("");
   }, [isRecording]);
 
   const appendFiles = React.useCallback(
@@ -1249,6 +1447,60 @@ export default function FeedbackDock({
     }
   };
 
+  const respondToTicket = async (ticketId, status) => {
+    const comment = responseComment.trim();
+
+    if (status === "development" && !comment) {
+      setErrorMessage("Add a comment before declining this ticket.");
+      return;
+    }
+
+    setRespondingTicketId(ticketId);
+    setErrorMessage("");
+    setSuccessMessage("");
+
+    try {
+      const response = await fetch(`${apiBasePath}/${ticketId}/respond`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          status,
+          comment: comment || undefined,
+        }),
+      });
+      const payload = await response.json();
+
+      if (!response.ok) {
+        throw new Error(payload?.message || "Unable to update the ticket.");
+      }
+
+      const updatedTicket = payload?.ticket;
+      setTickets((currentTickets) =>
+        currentTickets.map((ticket) =>
+          ticket.id === ticketId
+            ? {
+                ...ticket,
+                ...(updatedTicket || {}),
+              }
+            : ticket
+        )
+      );
+      setResponseTicketId("");
+      setResponseComment("");
+      setSuccessMessage(
+        status === "closed"
+          ? "Approved — ticket closed."
+          : "Declined — ticket returned to development."
+      );
+    } catch (error) {
+      setErrorMessage(error?.message || "Unable to update the ticket.");
+    } finally {
+      setRespondingTicketId("");
+    }
+  };
+
   if (!config.enabled || !user) {
     return null;
   }
@@ -1325,7 +1577,7 @@ export default function FeedbackDock({
           >
             <div className="sf-dialogHeader">
               <h2 id="feedback-dialog-title" className="sf-dialogTitle">
-                Send feedback to Surge
+                Surge feedback
               </h2>
               <button
                 type="button"
@@ -1338,10 +1590,34 @@ export default function FeedbackDock({
             </div>
 
             <div className="sf-dialogBody">
-              <AlertBox tone="info">
-                This sends a structured ticket to the vendor system for{" "}
-                <strong>{resolvedRoute.pathname || "/"}</strong>.
-              </AlertBox>
+              <div className="sf-viewToggle" role="tablist" aria-label="Feedback view">
+                <button
+                  type="button"
+                  role="tab"
+                  className="sf-viewToggleButton"
+                  aria-selected={viewMode === "create"}
+                  onClick={() => {
+                    setViewMode("create");
+                    setErrorMessage("");
+                    setResponseTicketId("");
+                    setResponseComment("");
+                  }}
+                >
+                  New ticket
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  className="sf-viewToggleButton"
+                  aria-selected={viewMode === "tickets"}
+                  onClick={() => {
+                    setViewMode("tickets");
+                    setErrorMessage("");
+                  }}
+                >
+                  My tickets
+                </button>
+              </div>
 
               {errorMessage ? (
                 <AlertBox tone="error">{errorMessage}</AlertBox>
@@ -1350,13 +1626,22 @@ export default function FeedbackDock({
                 <AlertBox tone="success">{successMessage}</AlertBox>
               ) : null}
 
-              {submitting ? (
+              {submitting ||
+              (viewMode === "tickets" && loadingTickets) ||
+              respondingTicketId ? (
                 <div className="sf-progress" aria-hidden="true">
                   <div className="sf-progressBar" />
                 </div>
               ) : null}
 
-              <div className="sf-grid sf-gridTwo">
+              {viewMode === "create" ? (
+                <>
+                  <AlertBox tone="info">
+                    This sends a structured ticket to the vendor system for{" "}
+                    <strong>{resolvedRoute.pathname || "/"}</strong>.
+                  </AlertBox>
+
+                  <div className="sf-grid sf-gridTwo">
                 <Field label="Type">
                   <div className="sf-selectWrap">
                     <select
@@ -1488,57 +1773,159 @@ export default function FeedbackDock({
                 </p>
               </div>
 
-              {attachments.length ? (
-                <div className="sf-attachmentList">
-                  {attachments.map((attachment) => (
-                    <div key={attachment.id} className="sf-attachmentItem">
-                      <div className="sf-attachmentBody">
-                        <p className="sf-attachmentName">{attachment.file.name}</p>
-                        <div className="sf-chipRow">
-                          <span className="sf-chip">
-                            {buildAttachmentLabel(
-                              attachment.file,
-                              attachment.sourceType
-                            )}
-                          </span>
-                          <span className="sf-chip sf-chipOutline">
-                            {`${Math.max(
-                              1,
-                              Math.round(attachment.file.size / 1024)
-                            )} KB`}
+                  {attachments.length ? (
+                    <div className="sf-attachmentList">
+                      {attachments.map((attachment) => (
+                        <div key={attachment.id} className="sf-attachmentItem">
+                          <div className="sf-attachmentBody">
+                            <p className="sf-attachmentName">
+                              {attachment.file.name}
+                            </p>
+                            <div className="sf-chipRow">
+                              <span className="sf-chip">
+                                {buildAttachmentLabel(
+                                  attachment.file,
+                                  attachment.sourceType
+                                )}
+                              </span>
+                              <span className="sf-chip sf-chipOutline">
+                                {`${Math.max(
+                                  1,
+                                  Math.round(attachment.file.size / 1024)
+                                )} KB`}
+                              </span>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            className="sf-iconButton sf-iconButtonBordered"
+                            aria-label={`Remove ${attachment.file.name}`}
+                            onClick={() => removeAttachment(attachment.id)}
+                          >
+                            <CloseIcon size={16} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </>
+              ) : loadingTickets ? (
+                <div className="sf-emptyState" role="status">
+                  Loading your tickets…
+                </div>
+              ) : tickets.length ? (
+                <div className="sf-ticketList">
+                  {tickets.map((ticket) => {
+                    const normalizedStatus = normalizeTicketStatus(ticket.status);
+                    const isAwaitingClient =
+                      normalizedStatus === "awaiting_client";
+                    const isResponding = respondingTicketId === ticket.id;
+                    const responseOpen = responseTicketId === ticket.id;
+
+                    return (
+                      <article key={ticket.id} className="sf-ticketCard">
+                        <div className="sf-ticketHeader">
+                          <h3 className="sf-ticketTitle">{ticket.title}</h3>
+                          <span
+                            className={`sf-ticketStatus sf-ticketStatus-${normalizedStatus}`}
+                          >
+                            {formatTicketStatus(ticket.status)}
                           </span>
                         </div>
-                      </div>
+                        <p className="sf-ticketDescription">
+                          {ticket.description}
+                        </p>
 
-                      <button
-                        type="button"
-                        className="sf-iconButton sf-iconButtonBordered"
-                        aria-label={`Remove ${attachment.file.name}`}
-                        onClick={() => removeAttachment(attachment.id)}
-                      >
-                        <CloseIcon size={16} />
-                      </button>
-                    </div>
-                  ))}
+                        {isAwaitingClient ? (
+                          responseOpen ? (
+                            <div className="sf-ticketResponse">
+                              <Field label="Why are you declining this ticket?">
+                                <textarea
+                                  className="sf-control sf-controlTextArea"
+                                  value={responseComment}
+                                  onChange={(event) =>
+                                    setResponseComment(event.target.value)
+                                  }
+                                  placeholder="Add the information the development team needs before continuing."
+                                  disabled={isResponding}
+                                />
+                              </Field>
+                              <div className="sf-actionsRow">
+                                <DialogButton
+                                  className="sf-button-outline"
+                                  onClick={() =>
+                                    respondToTicket(ticket.id, "development")
+                                  }
+                                  disabled={isResponding}
+                                >
+                                  Submit decline
+                                </DialogButton>
+                                <DialogButton
+                                  className="sf-button-ghost"
+                                  onClick={() => {
+                                    setResponseTicketId("");
+                                    setResponseComment("");
+                                    setErrorMessage("");
+                                  }}
+                                  disabled={isResponding}
+                                >
+                                  Cancel
+                                </DialogButton>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="sf-ticketResponse">
+                              <div className="sf-actionsRow">
+                                <DialogButton
+                                  className="sf-button-neutral"
+                                  onClick={() =>
+                                    respondToTicket(ticket.id, "closed")
+                                  }
+                                  disabled={isResponding}
+                                >
+                                  Approve
+                                </DialogButton>
+                                <DialogButton
+                                  className="sf-button-outline"
+                                  onClick={() => {
+                                    setResponseTicketId(ticket.id);
+                                    setResponseComment("");
+                                    setErrorMessage("");
+                                  }}
+                                >
+                                  Decline
+                                </DialogButton>
+                              </div>
+                            </div>
+                          )
+                        ) : null}
+                      </article>
+                    );
+                  })}
                 </div>
-              ) : null}
+              ) : (
+                <div className="sf-emptyState">You have not raised any tickets.</div>
+              )}
             </div>
 
             <div className="sf-dialogFooter">
               <DialogButton
                 className="sf-button-ghost"
                 onClick={handleClose}
-                disabled={submitting}
+                disabled={submitting || Boolean(respondingTicketId)}
               >
-                Cancel
+                {viewMode === "create" ? "Cancel" : "Close"}
               </DialogButton>
-              <DialogButton
-                className="sf-button-danger"
-                onClick={submitTicket}
-                disabled={submitting || isRecording}
-              >
-                Submit ticket
-              </DialogButton>
+              {viewMode === "create" ? (
+                <DialogButton
+                  className="sf-button-danger"
+                  onClick={submitTicket}
+                  disabled={submitting || isRecording}
+                >
+                  Submit ticket
+                </DialogButton>
+              ) : null}
             </div>
           </div>
         </div>

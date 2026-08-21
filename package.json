@@ -1,6 +1,6 @@
 {
   "name": "surge-feedback",
-  "version": "0.1.1",
+  "version": "0.1.3",
   "description": "Reusable feedback widget and Next.js route handlers for the Surge ticket flow.",
   "type": "module",
   "main": "./src/index.js",

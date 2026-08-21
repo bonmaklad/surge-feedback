@@ -14,9 +14,7 @@ export const getClientFeedbackConfig = () => {
   ).toLowerCase();
 
   return {
-    enabled:
-      parseBoolean(process.env.NEXT_PUBLIC_ENABLE_FEEDBACK, false) &&
-      !["prod", "production"].includes(appEnv),
+    enabled: parseBoolean(process.env.NEXT_PUBLIC_ENABLE_FEEDBACK, false),
     appEnv,
     maxAttachments:
       Number(getEnvValue("NEXT_PUBLIC_FEEDBACK_MAX_ATTACHMENTS", "5")) || 5,

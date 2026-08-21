@@ -14,14 +14,23 @@ const resolveRouteParams = async (params) => {
   return typeof params.then === "function" ? await params : params;
 };
 
+const resolveRequester = async (request, body, resolver) =>
+  buildRequester(
+    typeof resolver === "function" ? await resolver(request) : body?.requester
+  );
+
+const hasRequesterIdentity = (requester) =>
+  Boolean(requester?.externalUserId || requester?.email);
+
 export const createCreateTicketHandler =
-  ({ sourceApp = "web-app" } = {}) =>
+  ({ sourceApp = "web-app", resolveUser } = {}) =>
   async function POST(request) {
     try {
       const body = await request.json();
       const { defaultPriority } = getFeedbackServerConfig();
       const title = String(body?.title || "").trim();
       const description = String(body?.description || "").trim();
+      const requester = await resolveRequester(request, body, resolveUser);
 
       if (!title) {
         return NextResponse.json(
@@ -43,7 +52,7 @@ export const createCreateTicketHandler =
         kind: normalizeTicketKind(body?.kind),
         priority: normalizeTicketPriority(body?.priority, defaultPriority),
         externalReference: String(body?.externalReference || "").trim() || undefined,
-        requester: buildRequester(body?.requester),
+        requester,
         metadata: {
           source: sourceApp,
           ...((body?.metadata && typeof body.metadata === "object")
@@ -58,6 +67,112 @@ export const createCreateTicketHandler =
       return NextResponse.json(
         {
           message: error?.message || "Unable to create ticket.",
+          error: error?.payload || null,
+        },
+        { status: error?.status || 500 }
+      );
+    }
+  };
+
+export const createListTicketsHandler =
+  ({ resolveUser } = {}) =>
+  async function POST(request) {
+    try {
+      const body = await request.json();
+
+      if (typeof resolveUser !== "function") {
+        return NextResponse.json(
+          { message: "createListTicketsHandler requires resolveUser." },
+          { status: 500 }
+        );
+      }
+
+      const requester = await resolveRequester(request, body, resolveUser);
+
+      if (!hasRequesterIdentity(requester)) {
+        return NextResponse.json(
+          { message: "A signed-in user id or email is required." },
+          { status: 400 }
+        );
+      }
+
+      const response = await postSignedVendorJson("/api/client-tickets/mine", {
+        requester,
+      });
+      return NextResponse.json(response, { status: 200 });
+    } catch (error) {
+      return NextResponse.json(
+        {
+          message: error?.message || "Unable to load tickets.",
+          error: error?.payload || null,
+        },
+        { status: error?.status || 500 }
+      );
+    }
+  };
+
+export const createRespondToTicketHandler =
+  ({ resolveUser } = {}) =>
+  async function POST(request, context = {}) {
+    try {
+      const { ticketId } = await resolveRouteParams(context?.params);
+      const body = await request.json();
+
+      if (typeof resolveUser !== "function") {
+        return NextResponse.json(
+          { message: "createRespondToTicketHandler requires resolveUser." },
+          { status: 500 }
+        );
+      }
+
+      const requester = await resolveRequester(request, body, resolveUser);
+      const status = String(body?.status || "").trim().toLowerCase();
+      const comment = String(body?.comment || "").trim();
+
+      if (!ticketId) {
+        return NextResponse.json(
+          { message: "Ticket id is required." },
+          { status: 400 }
+        );
+      }
+
+      if (!hasRequesterIdentity(requester)) {
+        return NextResponse.json(
+          { message: "A signed-in user id or email is required." },
+          { status: 400 }
+        );
+      }
+
+      if (!["closed", "development"].includes(status)) {
+        return NextResponse.json(
+          { message: "Status must be closed or development." },
+          { status: 400 }
+        );
+      }
+
+      if (status === "development" && !comment) {
+        return NextResponse.json(
+          {
+            message:
+              "A comment is required when returning a ticket to development.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const response = await postSignedVendorJson(
+        `/api/client-tickets/${ticketId}/respond`,
+        {
+          requester,
+          status,
+          comment: comment || undefined,
+        }
+      );
+      return NextResponse.json(response, { status: 200 });
+    } catch (error) {
+      return NextResponse.json(
+        {
+          message: error?.message || "Unable to update the ticket.",
           error: error?.payload || null,
         },
         { status: error?.status || 500 }
